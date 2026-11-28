@@ -247,6 +247,11 @@ nohup bash scripts/run_week1_attacks.sh > week1_attacks.log 2>&1 &
 # Turn the 45 runs into tables (summary.md, runs.csv) and charts in results/week1_summary/
 python scripts/summarise_week1.py
 
+# Week 2 grid with the workload on: 4 methods x 4 attacks x 3 seeds = 48 runs (about 6 h; seed 0 first)
+nohup bash scripts/run_week2.sh > week2.log 2>&1 &
+EXTRAS=1 nohup bash scripts/run_week2.sh > week2.log 2>&1 &     # + Krum / trimmed mean / EDF runs
+python scripts/summarise_week2.py                                 # tables and charts in results/week2_summary/
+
 # Plot any set of runs (seeds averaged; shaded band = min to max)
 python scripts/plot.py results/edgeiiot_baseline_alpha0.5_seed* --metric test_macro_f1 \
   --output results/alpha05_macro_f1.png

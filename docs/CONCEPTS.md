@@ -22,8 +22,8 @@ implemented yet. Their design may still change.
 10. [Measuring results](#10-measuring-results)
 11. [Attacks](#11-attacks)
 12. [Defences: Krum and trimmed mean](#12-defences-krum-and-trimmed-mean)
-13. [Reputation (planned)](#13-reputation-planned)
-14. [Reputation + load selection (planned): the novelty](#14-reputation--load-selection-planned-the-novelty)
+13. [Reputation](#13-reputation)
+14. [Reputation + load selection: the novelty](#14-reputation--load-selection-the-novelty)
 15. [Blockchain and Hyperledger Fabric (planned)](#15-blockchain-and-hyperledger-fabric-planned)
 16. [Reproducibility](#16-reproducibility)
 17. [Glossary](#glossary)
@@ -915,53 +915,84 @@ to hand-written versions (checked on 20 random rounds).
 
 ---
 
-## 13. Reputation (planned)
+## 13. Reputation
 
-> **Planned for Week 2. The design below is a starting point and may change.**
+> **Implemented in Week 2** (`methods.scoring: reputation`, `src/bcfl/scoring.py`;
+> settings in the `reputation:` config section).
 
 ### What reputation is
 
-A **reputation** is a score per fog node, typically between 0 and 1, that
-summarises **how it behaved in past rounds**. Unlike Krum or trimmed mean,
-it has a **memory**.
+A **reputation** is a score per fog node between 0 and 1 that summarises **how
+it behaved in past rounds**. Unlike Krum or trimmed mean, it has a **memory**.
+Every node starts neutral, at **0.5**.
 
-Each round:
-1. **Score the update.** How good or suspicious does this round's update look?
-   For example: how far it is from the others, whether it improves the model
-   on a small validation set, whether it is suspiciously identical to the
-   global model (free-riding).
-2. **Update the reputation**, blending the old value with the new evidence:
+### Step 1: score this round's update (0 to 1)
+
+The coordinator only sees each node's model, so the score uses two things it
+can measure:
+
+- **Direction:** does the node's change (its model minus the model it received)
+  point the same way as the **median** change of the round? This is measured
+  with cosine similarity: +1 = same way, 0 = unrelated, −1 = opposite.
+  - Under non-IID data even honest nodes only reach about 0.4–0.6, so each node
+    is compared with the **typical** node this round (ratio = its similarity ÷
+    the median similarity) and mapped to 0–1: `alignment = (1 + ratio) / 2`.
+  - Same way as the typical node → **1**; a different way (honest but unusual
+    data) → **about 0.5, neutral**; the opposite way (a reversed update) → **0**.
+- **Effort:** how big is the change compared with the typical change? A
+  free-rider changes nothing, so its effort is 0. Anything at least 25% of the
+  typical size counts as full effort.
 
 ```
-new reputation = λ × old reputation + (1 − λ) × this round's score
+round score = alignment × min(1, effort / 0.25)
 ```
 
-**Example** with λ = 0.8. A node with reputation 0.9 sends a bad update
-(score 0.1):
+**Example** (one round): honest nodes score about 0.9–1.0; a scaling attacker
+(reversed update) scores 0; a free-rider scores 0; the biggest, most unusual
+honest node scores about 0.5 instead of being treated as an attacker.
+
+### Step 2: update the reputation (falls fast, rises slowly)
 
 ```
-new reputation = 0.8 × 0.9 + 0.2 × 0.1 = 0.72 + 0.02 = 0.74
+if score ≥ old:  new = old + 0.1 × (score − old)     (rise 10% of the way)
+if score < old:  new = old + 0.5 × (score − old)     (fall 50% of the way)
 ```
 
-One bad round costs it a bit. Several in a row push it down fast.
+**Example:** a new attacker (0.5) sends a reversed update (score 0):
+0.5 + 0.5 × (0 − 0.5) = **0.25**, which is below the selection threshold (0.3)
+after **one** bad round. An honest node (0.5) scoring 1.0 rises to 0.55, then
+0.595, 0.636, …: trust takes many good rounds to build.
+
+Nodes that are **not selected** drift slowly back towards 0.5 (2% of the way per
+round), so a node that was judged unfairly early gets another chance.
 
 ### The on-off problem
 
-An on-off attacker behaves well for 10 rounds (reputation climbs), attacks
-for 5, then recovers. A naive "average of recent behaviour" forgives it
-quickly. Common counter-measures, to be tested:
+An on-off attacker behaves well (reputation climbs), attacks, then behaves well
+again to recover. The asymmetric update is the counter-measure:
 
-- **Asymmetric updates:** lose trust fast, regain it slowly.
-- **Penalty memory:** remember past attacks for longer.
-- **Thresholds:** below a reputation threshold, a node isn't selected at all.
+- **One** attack round takes a new node from 0.5 to 0.25, below the threshold.
+- Below the threshold it is **not selected**, so it can only drift back
+  (2% of the way per round): getting above 0.3 again takes **12 rounds**
+  (0.5 − 0.25 × 0.98ⁿ ≥ 0.3).
+- Even with perfect scores after that, climbing from 0.25 back to 0.5 takes
+  **4 good rounds** (0.325, 0.393, 0.453, 0.508), against 1 round to lose it.
 
-Measures (from the attack spec): rounds until the attacker's reputation falls
-below the threshold, and how quickly it climbs back during its honest phase.
+Measured in Week 2 with on-off at s = −5 (with s = −1 it did no measurable
+damage in Week 1).
+
+### Known limits
+
+- **Label flip is not detected:** a flipped-label update barely changes, so it
+  looks normal (and in Week 1 the attack itself had no effect).
+- **A node with very unusual data can disguise a reversed update:** if its
+  honest update already pointed against the majority, the reversed one points
+  roughly *with* it. Seen once in testing; the next round caught it.
 
 ### Reputation-weighted aggregation
 
-Instead of weighting by data size alone, weight by **reputation × data
-size**:
+Instead of weighting by data size alone, weight by **reputation × data size**
+(`methods.aggregation: reputation`):
 
 ```
 weight = reputation × rows,  then divided by the total so the weights add up to 1
@@ -974,16 +1005,17 @@ node A: 0.9 / (0.9 + 0.1) = 0.9
 node B: 0.1 / (0.9 + 0.1) = 0.1
 ```
 
-The distrusted node still counts, but only a little. This slots into
-`aggregation.py` as a fourth aggregator and returns influence like the
-others. (Reputation-weighted aggregation on its own is already published; the
-new part is how it holds up against on-off attacks next to these baselines.)
+The distrusted node still counts, but only a little. (Reputation-weighted
+aggregation on its own is already published; the new part is combining it with
+load-aware selection and testing it against on-off attacks next to the Week 1
+baselines.)
 
 ---
 
-## 14. Reputation + load selection (planned): the novelty
+## 14. Reputation + load selection: the novelty
 
-> **Planned for Week 2. The design below is a starting point and may change.**
+> **Implemented in Week 2** (`src/bcfl/workload.py`, `methods.selection:
+> reputation_slack`).
 
 ### The gap in the literature
 
@@ -1001,35 +1033,76 @@ load together.** That is this project's contribution.
 
 ### The workload model
 
-Each fog node gets a **queue of real-time tasks** (arrival times, execution
-times, deadlines, with parameters taken from RTH²S). Training is given the
-CPU time it actually used (`train_cpu_seconds` from the logs). If training
-pushes a task past its deadline, that is a **deadline miss**.
+The coordinator keeps a **digital twin** of every fog node's CPU (section 1 has
+the basics: deadlines, slack). Each round, for every node:
 
-### Selection by reputation and slack
+| Ingredient | Value | Source |
+|---|---|---|
+| Speed | 1,000–2,000 MIPS (fixed per node) | RTH²S tier-1 |
+| Job sizes | small 155–250 MI, medium 1,850–3,000 MI, mix 41:34 | RTH²S Table 2 |
+| Deadlines | small 0.25–2 s, medium 4–10 s (÷ deadline factor) | inside RTH²S's 250 ms – 10 s |
+| Arrivals | random times (Poisson), filling the node's load on average | our assumption |
+| Load | normal 20–50% or busy 80–95%, switching between rounds (about 29% busy) | our assumption |
+| Training cost | 6 × weights × rows × epochs instructions | rule of thumb (forward + backward) |
+| Round window | 60 s; training not done by then is too late | our assumption |
 
-The selector looks at each candidate node's **reputation** and its current
-**slack** (section 1), and prefers nodes that are both trustworthy and able
-to afford training right now.
+Real-time jobs run **EDF with firm deadlines** (a job unfinished at its deadline
+is dropped and counted as missed). Training shares the CPU in one of two ways
+(`workload.training_policy`):
 
-**Example** (choosing 2 of 4 nodes; training needs about 30 ms of CPU):
+- **fair_share** (default): training is an ordinary process, so while
+  real-time jobs are also waiting each gets half the CPU. Training can make
+  real-time jobs miss.
+- **edf:** training is an EDF job due at the end of the round. Real-time jobs
+  (earlier deadlines) almost always go first, so the cost is late training
+  instead.
 
-| Node | Reputation | Slack | Random | Reputation only | Reputation + slack |
+**Example** (full-size nodes, seed 0): busy nodes miss 6.1% of their jobs with
+no FL; with training as an ordinary process that rises to 10.6%; with EDF only
+to 6.4%, but training is late 12% of the time.
+
+All of this is drawn from the seed and **does not depend on who is selected**,
+so every method faces exactly the same workload.
+
+### Slack, as the selector sees it
+
+Before the round, each node reports what it can know: its current load. The
+coordinator turns that into **slack**:
+
+```
+slack = (expected idle seconds this round) − (seconds training would take)
+      = 60 × (1 − load) − training MI / node MIPS
+```
+
+**Example:** a 1,500 MIPS node with 72,000 rows (training ≈ 9,020 MI ≈ 6 s):
+normal round at 40% load → 36 − 6 = **+30 s** (fits); busy round at 90% load →
+6 − 6 = **0 s** (barely); at 95% → 3 − 6 = **−3 s** (doesn't fit).
+
+### The four selectors compared
+
+| Selector | Picks | Role |
+|---|---|---|
+| `random` | any 10 nodes | baseline |
+| `slack` | at random among nodes with slack ≥ 0 | load only (ELSA-style) |
+| `reputation` | reputation ≥ 0.3, chance ∝ reputation | trust only |
+| `reputation_slack` | reputation ≥ 0.3 **and** slack ≥ 0, chance ∝ reputation | **this thesis** |
+
+**Example** (choosing 2 of 4 nodes):
+
+| Node | Reputation | Slack | Slack only | Reputation only | Reputation + slack |
 |---|---|---|---|---|---|
-| A | 0.95 | 5 ms (busy) | maybe | ✔ (→ deadline miss) | ✘ |
-| B | 0.90 | 80 ms | maybe | ✔ | ✔ |
-| C | 0.85 | 60 ms | maybe | ✘ | ✔ |
-| D | 0.20 (suspected attacker) | 200 ms | maybe | ✘ | ✘ |
+| A | 0.95 | −3 s (busy) | ✘ | likely ✔ (→ deadline misses) | ✘ |
+| B | 0.90 | +30 s | ✔ | likely ✔ | ✔ |
+| C | 0.85 | +20 s | ✔ | maybe | ✔ |
+| D | 0.20 (attacker, or free-rider: always idle) | +45 s | ✔ (→ poison or no work) | ✘ | ✘ |
 
-- **Random** may pick D (the attacker) or A (causes a deadline miss).
-- **Reputation only** picks A and B: trustworthy, but A misses a deadline.
-- **Reputation + slack** picks B and C: trustworthy and able to afford it.
-
-This is exactly what RQ1 tests: does reputation + load keep deadlines better
-than reputation alone, while still resisting attacks?
-
-The `context` argument of every selector in `selection.py` is already there
-to carry reputations and slack values.
+Load-only selection has **no way to tell an attacker from an honest idle
+node**: it picks attackers at their usual rate. (In our model slack comes from
+each node's real-time load and reported data size. If it were instead measured
+from the CPU a node actually used recently, a free-rider, which never trains,
+would look *more* idle than everyone and be picked *more* often.) Only
+reputation catches attackers, and only slack protects deadlines. That is why the
+two signals are combined.
 
 ---
 
@@ -1187,7 +1260,7 @@ settings used are saved as `config.yaml` in the run's results folder.
 | Permissioned blockchain | Chain whose members are known and approved | [15](#15-blockchain-and-hyperledger-fabric-planned) |
 | Precision / recall | Of predicted X, how many were X / of real X, how many were found | [10](#10-measuring-results) |
 | Real-time task | Job that must finish before a deadline | [1](#1-the-setting-fog-networks-and-real-time-tasks) |
-| Reputation | Per-node trust score built from past behaviour | [13](#13-reputation-planned) |
+| Reputation | Per-node trust score built from past behaviour | [13](#13-reputation) |
 | Round | One cycle: select → train → score → aggregate → test | [3](#3-federated-learning) |
 | Scaling attack | Sending global + s × (local − global), e.g. s = −1 | [11](#11-attacks) |
 | Seed | Starting number of a random generator; makes runs repeatable | [16](#16-reproducibility) |
