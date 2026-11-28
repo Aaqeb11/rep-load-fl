@@ -137,7 +137,7 @@ def chart_deadline_misses(table, out_path):
                     ha="center", fontsize=9, color=week1.TEXT_SECONDARY)
     ax.set_xticks(range(len(METHODS)))
     ax.set_xticklabels([PRETTY[m] for m in METHODS], fontsize=9, color=week1.TEXT_PRIMARY)
-    ax.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=1))
+    ax.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1.0, decimals=None))
     ax.set_ylabel("Extra real-time jobs missed because of FL", color=week1.TEXT_SECONDARY, fontsize=9)
     ax.set_title("RQ1: deadline misses caused by training (no attack, mean of seeds)",
                  loc="left", fontsize=10, color=week1.TEXT_PRIMARY)
