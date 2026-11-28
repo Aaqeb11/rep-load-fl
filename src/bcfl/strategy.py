@@ -33,7 +33,7 @@ from flwr.serverapp.strategy import FedAvg
 from bcfl.aggregation import NodeUpdate, get_aggregator
 from bcfl.attacks import get_attack_settings
 from bcfl.model import build_model
-from bcfl.scoring import get_scorer
+from bcfl.scoring import get_reputation_settings, get_scorer
 from bcfl.selection import get_selector
 from bcfl.workload import FogWorkload, get_workload_settings
 
@@ -55,6 +55,11 @@ class RepLoadStrategy(FedAvg):
         self.select = get_selector(methods["selection"])
         self.score = get_scorer(methods["scoring"])
         self.aggregate = get_aggregator(methods["aggregation"])
+        self.uses_reputation = methods["scoring"] == "reputation"
+        needs_reputation = (methods["selection"] in ("reputation", "reputation_slack")
+                            or methods["aggregation"] == "reputation")
+        if needs_reputation and not self.uses_reputation:
+            raise ValueError("Reputation selection/aggregation needs methods.scoring: reputation")
 
         # Robust defences need to know how many attackers to expect per round.
         # Mentor's choice: give them the TRUE attacker fraction (fair to the baselines),
@@ -62,8 +67,9 @@ class RepLoadStrategy(FedAvg):
         expected_attackers = round(methods.get("assumed_malicious_fraction", 0.2) * self.nodes_per_round)
         self.aggregation_settings = {"krum_f": expected_attackers, "trim_k": expected_attackers}
 
-        # Memory the scorer keeps between rounds (reputation history).
-        self.scoring_state = {}
+        # Memory the scorer keeps between rounds: reputations, their settings, and
+        # (set each round) the global model the nodes started from.
+        self.scoring_state = {"settings": get_reputation_settings(config), "reputation": {}}
 
         # Real-time workload (Week 2). Off unless the config turns it on.
         self.workload = None
@@ -120,6 +126,9 @@ class RepLoadStrategy(FedAvg):
 
         chosen = self.select(node_ids, self.nodes_per_round, self.rng, context)
 
+        # The scorer compares each node's model with the one it received.
+        self.scoring_state["global_weights"] = arrays.to_torch_state_dict()
+
         # One "train" message per chosen node, carrying the current global model.
         config["server-round"] = server_round
         messages = []
@@ -159,6 +168,11 @@ class RepLoadStrategy(FedAvg):
             on_time_updates = self.simulate_workload(server_round, updates)
 
         scores = self.score(updates, self.scoring_state)
+        round_scores = self.scoring_state.get("last_round_scores", {})
+        if self.uses_reputation:
+            for update in updates:
+                update.round_score = round_scores.get(update.node_id)
+                update.reputation = scores.get(update.node_id)
         if on_time_updates:
             new_weights, influence = self.aggregate(on_time_updates, scores, self.aggregation_settings)
         else:

@@ -45,6 +45,9 @@ class NodeUpdate:
     # Real-time workload (only when the workload model is on):
     on_time: bool = True             # did training finish within the round window?
     slack: float = None              # the node's slack (seconds) when it was selected
+    # Reputation (only with scoring: reputation):
+    round_score: float = None        # how good this update looked this round (0-1)
+    reputation: float = None         # the node's reputation after this round
 
 
 def fedavg(updates, scores, settings=None):
@@ -156,8 +159,32 @@ def trimmed_mean_influence(updates, k):
     return {updates[i].node_id: float(shares[i]) for i in range(n)}
 
 
+def reputation_weighted(updates, scores, settings=None):
+    """Reputation-weighted averaging (the method of this thesis).
+
+    Like FedAvg, but each node's weight is (its reputation x its rows), divided by
+    the total so the weights add up to 1. A distrusted node still counts, but only
+    a little; a trusted node with much data counts most.
+    `scores` are the reputations from the scorer (reputation_scoring).
+    """
+    raw = {u.node_id: max(scores.get(u.node_id, 0.0), 0.0) * u.num_examples for u in updates}
+    total = sum(raw.values())
+    if total == 0:                          # nobody trusted at all: fall back to FedAvg
+        return fedavg(updates, scores, settings)
+    influence = {node_id: value / total for node_id, value in raw.items()}
+
+    new_weights = {}
+    for layer_name in updates[0].weights:
+        weighted_sum = torch.zeros_like(updates[0].weights[layer_name], dtype=torch.float32)
+        for update in updates:
+            weighted_sum += influence[update.node_id] * update.weights[layer_name].float()
+        new_weights[layer_name] = weighted_sum
+    return new_weights, influence
+
+
 AGGREGATORS = {
     "fedavg": fedavg,
+    "reputation": reputation_weighted,
     "krum": krum,
     "trimmed_mean": trimmed_mean,
 }

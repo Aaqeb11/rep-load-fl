@@ -46,7 +46,7 @@ ROUND_COLUMNS = [
 ]
 NODE_COLUMNS = [
     "round", "partition_id", "num_examples", "train_loss", "train_seconds", "train_cpu_seconds",
-    "is_malicious", "attacking", "influence", "on_time", "slack_s",
+    "is_malicious", "attacking", "influence", "on_time", "slack_s", "round_score", "reputation",
 ]
 WORKLOAD_COLUMNS = [
     "round", "partition_id", "selected", "busy", "load", "mips", "slack_s", "training_s",
@@ -103,6 +103,8 @@ class RoundRecorder:
                     round(influence.get(update.node_id, 0.0), 4),
                     int(update.on_time),
                     "" if update.slack is None else round(update.slack, 2),
+                    "" if update.round_score is None else round(update.round_score, 4),
+                    "" if update.reputation is None else round(update.reputation, 4),
                 ])
 
         # The round summary is kept until the test result arrives.

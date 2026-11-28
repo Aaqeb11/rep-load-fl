@@ -122,9 +122,9 @@ each comparison is fair.
 
 | Module | Job | Available now |
 |---|---|---|
-| `src/bcfl/selection.py` | Choose which fog nodes train this round | `random`, `slack` (load-aware) |
-| `src/bcfl/scoring.py` | Turn each node's behaviour into a trust score | `none` (everyone 1.0) |
-| `src/bcfl/aggregation.py` | Combine the updates; report each node's influence | `fedavg`, `krum`, `trimmed_mean` |
+| `src/bcfl/selection.py` | Choose which fog nodes train this round | `random`, `slack` (load only), `reputation` (trust only), `reputation_slack` (both: this thesis) |
+| `src/bcfl/scoring.py` | Turn each node's behaviour into a trust score | `none` (everyone 1.0), `reputation` (memory; falls fast, rises slowly) |
+| `src/bcfl/aggregation.py` | Combine the updates; report each node's influence | `fedavg`, `krum`, `trimmed_mean`, `reputation` (reputation × rows) |
 
 ### Under the hood
 
@@ -158,8 +158,9 @@ each comparison is fair.
 - [x] **Week 2, workload model:** real-time jobs with deadlines (RTH²S
   parameters), training competing for CPU (fair share or EDF), deadline-miss rate,
   late updates dropped, slack-aware selection.
-- [ ] **Week 2, reputation:** reputation scoring, reputation + slack
+- [x] **Week 2, reputation:** reputation scoring, reputation + slack
   selection, reputation-weighted aggregation (RQ1, RQ2).
+- [ ] **Week 2, experiments:** selection × attack grid with the workload on.
 - [ ] **Blockchain:** Fabric anchoring of reputations and peer verification
   of aggregation (RQ3, RQ4).
 - [ ] Thesis and journal paper.
@@ -257,8 +258,9 @@ python scripts/plot.py results/edgeiiot_baseline_alpha0.5_seed* --metric test_ma
 |---|---|---|
 | `data.alpha` | 0.1, 0.5, 100 | non-IID strength: smaller = more uneven |
 | `federation.num_nodes` / `nodes_per_round` / `num_rounds` | 20 / 10 / 100 | size of the federation and length of the run |
-| `methods.selection` | `random`, `slack` | who trains: at random, or only nodes whose training fits their spare CPU |
-| `methods.aggregation` | `fedavg`, `krum`, `trimmed_mean` | how updates are combined |
+| `methods.selection` | `random`, `slack`, `reputation`, `reputation_slack` | who trains: at random; only nodes whose training fits their spare CPU; only trusted nodes; or trusted nodes that can afford training |
+| `methods.scoring` | `none`, `reputation` | reputation is needed by the reputation selectors and aggregator (settings in the `reputation:` section) |
+| `methods.aggregation` | `fedavg`, `krum`, `trimmed_mean`, `reputation` | how updates are combined |
 | `workload.enabled` | `false` / `true` | simulate each fog node's real-time jobs (RTH²S parameters) and count deadline misses |
 | `workload.training_policy` | `fair_share`, `edf` | training shares the CPU like an ordinary process, or runs as an EDF job due at the round's end |
 | `methods.assumed_malicious_fraction` | 0.2 | attackers Krum and trimmed mean are told to expect (→ f = k = 2) |

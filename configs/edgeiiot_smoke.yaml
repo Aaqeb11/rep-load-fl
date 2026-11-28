@@ -24,9 +24,9 @@ training:
   device: cpu
 
 methods:
-  selection: random           # random | slack
-  scoring: none
-  aggregation: fedavg          # fedavg | krum | trimmed_mean
+  selection: random           # random | slack | reputation | reputation_slack
+  scoring: none                # none | reputation
+  aggregation: fedavg          # fedavg | krum | trimmed_mean | reputation
   assumed_malicious_fraction: 0.2   # what Krum / trimmed mean are told to expect
                                     # (the true fraction, also used in no-attack runs)
 
@@ -39,6 +39,14 @@ attack:
   honest_rounds: 10            # on_off: honest for 10 rounds,
   attack_rounds: 5             #         then attacking for 5, repeated
   noise_std: 0.0               # free_rider: 0 = return the global model unchanged
+
+reputation:                    # reputation scoring (src/bcfl/scoring.py), used when methods.scoring: reputation
+  initial: 0.5                 # a new node starts neutral
+  rise_rate: 0.1               # good rounds move reputation 10% of the way up ...
+  fall_rate: 0.5               # ... bad rounds move it 50% of the way down (lose trust fast)
+  recovery_rate: 0.02          # unselected nodes drift slowly back towards "initial"
+  threshold: 0.3               # reputation selectors skip nodes below this
+  min_effort: 0.25             # an update under 25% of the typical size counts as "no work"
 
 workload:                      # real-time workload model (src/bcfl/workload.py). RTH2S = Kaur et al. 2023
   enabled: false               # true = simulate each fog node's real-time jobs every round
