@@ -139,7 +139,12 @@ def three_metric_chart(headline, methods, labels, out_path, title):
         positions = np.arange(len(methods))
         ax.bar(positions, np.nan_to_num(heights), width=0.64, color=colors)
         for x, value in zip(positions, heights):
-            text = "no runs" if np.isnan(value) else (f"{value:.1%}" if kind == "percent" else f"{value:.3f}")
+            if np.isnan(value):
+                text = "no runs"
+            elif kind == "percent":
+                text = f"{value:.2%}" if value < 0.01 else f"{value:.1%}"   # keep small rates visible
+            else:
+                text = f"{value:.3f}"
             ax.annotate(text, (x, 0 if np.isnan(value) else value), xytext=(0, 3),
                         textcoords="offset points", ha="center", fontsize=8, color=week1.TEXT_SECONDARY)
         ax.set_xticks(positions)
