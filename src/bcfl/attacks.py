@@ -5,7 +5,7 @@ Configured in the YAML file, for example:
     attack:
       type: scaling          # none | label_flip | scaling | free_rider | on_off
       fraction: 0.2          # share of the fog nodes that are malicious (0.2 of 20 = 4)
-      source_class: Backdoor # label_flip: this attack class is relabelled as...
+      source_class: Backdoor # label_flip: this attack class (or all_attacks) is relabelled as...
       target_class: Normal   #             ...this class
       scale: -1.0            # scaling / on_off: sent = global + scale * (local - global)
       honest_rounds: 10      # on_off: behave honestly for this many rounds...
@@ -84,17 +84,27 @@ def is_attacking_this_round(settings, server_round):
     return position_in_cycle >= settings["honest_rounds"]
 
 
+ALL_ATTACKS = "all_attacks"   # source_class value: flip every class except the target
+
+
 def flip_labels(loader, source_number, target_number):
-    """label_flip: relabel every source-class row of this node as the target class.
+    """label_flip: relabel this node's rows as the target class (only labels change).
+
+    source_number: the class to relabel, or None to relabel EVERY class except
+                   the target ("all attacks -> Normal": the node teaches the model
+                   that no traffic is ever an attack).
 
     The loader's dataset was just built for this round, so changing it here
     does not affect any other node or any later round.
     Returns how many rows were flipped.
     """
     labels = loader.dataset.tensors[1]
-    is_source = labels == source_number
-    labels[is_source] = target_number
-    return int(is_source.sum())
+    if source_number is None:
+        to_flip = labels != target_number
+    else:
+        to_flip = labels == source_number
+    labels[to_flip] = target_number
+    return int(to_flip.sum())
 
 
 def scale_update(global_weights, local_weights, scale):
