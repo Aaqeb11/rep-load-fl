@@ -51,3 +51,14 @@ def test_plain_free_rider_sends_the_global_model_back():
     global_weights = {"layer": torch.tensor([1.0, 2.0])}
     sent = free_rider_weights(global_weights, noise_std=0.0, seed=0)
     assert torch.equal(sent["layer"], global_weights["layer"])
+
+
+def test_label_flip_all_attacks_relabels_everything_except_normal():
+    # Normal = 7. Every other class (any attack) becomes Normal; features untouched.
+    features = torch.arange(6, dtype=torch.float32).reshape(6, 1)
+    labels = torch.tensor([0, 7, 4, 14, 7, 9])
+    loader = DataLoader(TensorDataset(features, labels), batch_size=2)
+    flipped = flip_labels(loader, source_number=None, target_number=7)
+    assert flipped == 4
+    assert loader.dataset.tensors[1].tolist() == [7, 7, 7, 7, 7, 7]
+    assert loader.dataset.tensors[0].flatten().tolist() == [0, 1, 2, 3, 4, 5]

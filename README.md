@@ -160,7 +160,10 @@ each comparison is fair.
   late updates dropped, slack-aware selection.
 - [x] **Week 2, reputation:** reputation scoring, reputation + slack
   selection, reputation-weighted aggregation (RQ1, RQ2).
-- [ ] **Week 2, experiments:** selection × attack grid with the workload on.
+- [ ] **Week 3, comparison:** the proposed method against reputation-only (Rjoub / BHFL style),
+  load-only (ELSA-FL style), FedAvg, Krum and trimmed mean, plus the ablation
+  (`scripts/run_week3.sh`, `scripts/summarise_week3.py`): macro-F1, attack success rate,
+  deadline-miss rate.
 - [ ] **Blockchain:** Fabric anchoring of reputations and peer verification
   of aggregation (RQ3, RQ4).
 - [ ] Thesis and journal paper.
@@ -252,6 +255,13 @@ nohup bash scripts/run_week2.sh > week2.log 2>&1 &
 EXTRAS=1 nohup bash scripts/run_week2.sh > week2.log 2>&1 &     # + Krum / trimmed mean / EDF runs
 python scripts/summarise_week2.py                                 # tables and charts in results/week2_summary/
 
+# Week 3, the main comparison: 8 methods x 5 attacks x 3 seeds = 120 runs (about 15 h on one laptop;
+# label-flip runs come last). Two laptops: give each half of the methods (see the script header).
+nohup bash scripts/run_week3.sh > week3.log 2>&1 &
+METHODS="random random_krum random_trimmed slack" nohup bash scripts/run_week3.sh > week3.log 2>&1 &              # laptop A
+METHODS="reputation rep_slack rep_slack_fedavg random_repweight" nohup bash scripts/run_week3.sh > week3.log 2>&1 &  # laptop B
+python scripts/summarise_week3.py                                 # main comparison, ablation, charts in results/week3_summary/
+
 # Plot any set of runs (seeds averaged; shaded band = min to max)
 python scripts/plot.py results/edgeiiot_baseline_alpha0.5_seed* --metric test_macro_f1 \
   --output results/alpha05_macro_f1.png
@@ -271,6 +281,7 @@ python scripts/plot.py results/edgeiiot_baseline_alpha0.5_seed* --metric test_ma
 | `methods.assumed_malicious_fraction` | 0.2 | attackers Krum and trimmed mean are told to expect (→ f = k = 2) |
 | `attack.type` | `none`, `label_flip`, `scaling`, `free_rider`, `on_off` | what the malicious nodes do |
 | `attack.fraction` | 0.2 | share of nodes that are malicious (4 of 20) |
+| `attack.source_class` | `Backdoor`, `all_attacks` | label flip: which class is relabelled as `attack.target_class` (Normal); `all_attacks` = every attack class |
 | `attack.scale` | −1.0 | scaling / on-off: sent = global + s × (local − global) |
 | `attack.honest_rounds` / `attack_rounds` | 10 / 5 | the on-off cycle |
 | `seed` | 0, 1, 2 | controls the split, selection, model start and attacker choice |

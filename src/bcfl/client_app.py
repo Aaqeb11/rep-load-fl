@@ -15,6 +15,7 @@ from flwr.app import ArrayRecord, Context, Message, MetricRecord, RecordDict
 from flwr.clientapp import ClientApp
 
 from bcfl.attacks import (
+    ALL_ATTACKS,
     flip_labels,
     free_rider_weights,
     get_attack_settings,
@@ -58,9 +59,13 @@ def build_client_app(config):
         # label_flip poisons the data BEFORE training.
         if attacking and attack["type"] == "label_flip":
             class_names = get_dataset_info(config)["class_names"]
+            if attack["source_class"] == ALL_ATTACKS:
+                source_number = None                 # every class except the target
+            else:
+                source_number = class_names.index(attack["source_class"])
             flip_labels(
                 loader,
-                source_number=class_names.index(attack["source_class"]),
+                source_number=source_number,
                 target_number=class_names.index(attack["target_class"]),
             )
 

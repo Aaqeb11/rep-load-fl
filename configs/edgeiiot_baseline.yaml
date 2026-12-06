@@ -33,7 +33,7 @@ methods:
 attack:
   type: none                   # none | label_flip | scaling | free_rider | on_off
   fraction: 0.2                # share of fog nodes that are malicious (4 of 20)
-  source_class: Backdoor       # label_flip: this attack class is relabelled as...
+  source_class: Backdoor       # label_flip: this attack class (or all_attacks = every attack class) is relabelled as...
   target_class: Normal         #             ...Normal
   scale: -1.0                  # scaling / on_off: sent = global + scale * (local - global)
   honest_rounds: 10            # on_off: honest for 10 rounds,
