@@ -65,7 +65,12 @@ class RepLoadStrategy(FedAvg):
         # Mentor's choice: give them the TRUE attacker fraction (fair to the baselines),
         # and use the same value in their no-attack runs so drops are comparable.
         expected_attackers = round(methods.get("assumed_malicious_fraction", 0.2) * self.nodes_per_round)
-        self.aggregation_settings = {"krum_f": expected_attackers, "trim_k": expected_attackers}
+        self.aggregation_settings = {
+            "krum_f": expected_attackers,
+            "trim_k": expected_attackers,
+            # Reputation weighting only: count a node's rows up to this round's median.
+            "cap_rows_at_median": methods.get("cap_rows_at_median", False),
+        }
 
         # Memory the scorer keeps between rounds: reputations, their settings, and
         # (set each round) the global model the nodes started from.

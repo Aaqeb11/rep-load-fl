@@ -68,6 +68,27 @@ def test_reputation_weighted_aggregation_shares():
     assert torch.allclose(new_weights["layer"], torch.full((4,), 0.9))
 
 
+def test_cap_rows_at_median_limits_a_huge_node():
+    # Rows 100, 200, 1000 with equal reputation. Median = 200, so the huge node
+    # counts as 200: weights 100 : 200 : 200 -> shares 0.2, 0.4, 0.4.
+    updates = [update(1, [0.0], num_examples=100), update(2, [0.0], num_examples=200),
+               update(3, [1.0], num_examples=1000)]
+    scores = {1: 0.5, 2: 0.5, 3: 0.5}
+    _, capped = reputation_weighted(updates, scores, {"cap_rows_at_median": True})
+    assert abs(capped[1] - 0.2) < 1e-9 and abs(capped[2] - 0.4) < 1e-9 and abs(capped[3] - 0.4) < 1e-9
+
+    # Without the cap the huge node takes 1000 / 1300 of the model.
+    _, uncapped = reputation_weighted(updates, scores, {"cap_rows_at_median": False})
+    assert abs(uncapped[3] - 1000 / 1300) < 1e-9
+
+
+def test_cap_uses_mean_of_two_middle_values_for_an_even_count():
+    # Rows 100, 200, 400, 1000 -> median (200 + 400) / 2 = 300; caps 400 and 1000 to 300.
+    updates = [update(i, [0.0], num_examples=rows) for i, rows in enumerate([100, 200, 400, 1000], start=1)]
+    _, influence = reputation_weighted(updates, {1: 1.0, 2: 1.0, 3: 1.0, 4: 1.0}, {"cap_rows_at_median": True})
+    assert abs(influence[3] - 300 / 900) < 1e-9 and abs(influence[4] - 300 / 900) < 1e-9
+
+
 def context_with(reputation, slack=None):
     settings = dict(REPUTATION_DEFAULTS)
     return {"scoring_state": {"settings": settings, "reputation": reputation}, "slack": slack or {}}

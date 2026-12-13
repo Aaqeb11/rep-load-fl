@@ -166,8 +166,14 @@ def reputation_weighted(updates, scores, settings=None):
     the total so the weights add up to 1. A distrusted node still counts, but only
     a little; a trusted node with much data counts most.
     `scores` are the reputations from the scorer (reputation_scoring).
+
+    Optional cap (settings["cap_rows_at_median"] = True): a node's rows count only
+    up to the median rows of the nodes combined this round. Without it, one huge
+    attacker can outweigh its low reputation by sheer data size (the scaling-attack
+    collapse in Week 3, seed 1).
     """
-    raw = {u.node_id: max(scores.get(u.node_id, 0.0), 0.0) * u.num_examples for u in updates}
+    rows = rows_for_weighting(updates, settings)
+    raw = {u.node_id: max(scores.get(u.node_id, 0.0), 0.0) * rows[u.node_id] for u in updates}
     total = sum(raw.values())
     if total == 0:                          # nobody trusted at all: fall back to FedAvg
         return fedavg(updates, scores, settings)
@@ -180,6 +186,27 @@ def reputation_weighted(updates, scores, settings=None):
             weighted_sum += influence[update.node_id] * update.weights[layer_name].float()
         new_weights[layer_name] = weighted_sum
     return new_weights, influence
+
+
+def rows_for_weighting(updates, settings):
+    """{node_id: rows to use in the weight}: the real rows, or capped at this round's median."""
+    rows = {u.node_id: u.num_examples for u in updates}
+    if not settings or not settings.get("cap_rows_at_median", False):
+        return rows
+
+    # Median of the nodes combined this round. With an even count, the average of
+    # the two middle values (e.g. 10 nodes -> mean of the 5th and 6th largest).
+    sorted_rows = sorted(rows.values())
+    middle = len(sorted_rows) // 2
+    if len(sorted_rows) % 2 == 1:
+        cap = sorted_rows[middle]
+    else:
+        cap = (sorted_rows[middle - 1] + sorted_rows[middle]) / 2
+
+    capped = {}
+    for node_id, node_rows in rows.items():
+        capped[node_id] = min(node_rows, cap)
+    return capped
 
 
 AGGREGATORS = {
