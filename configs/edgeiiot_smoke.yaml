@@ -29,6 +29,8 @@ methods:
   aggregation: fedavg          # fedavg | krum | trimmed_mean | reputation
   assumed_malicious_fraction: 0.2   # what Krum / trimmed mean are told to expect
                                     # (the true fraction, also used in no-attack runs)
+  cap_rows_at_median: false    # reputation aggregation only: count a node's rows up to
+                               # this round's median, so one huge node can't dominate
 
 attack:
   type: none                   # none | label_flip | scaling | free_rider | on_off

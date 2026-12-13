@@ -12,6 +12,10 @@
 #   rep_slack_fedavg  reputation + load selection, FedAvg               (ablation: selection only)
 #   random_repweight  random selection, reputation weighting            (ablation: weighting only)
 #
+# 2 extra methods (final week; not in the default list, run them with METHODS=...):
+#   slack_trimmed     load-only selection, trimmed mean                  (examiner's question: no reputation)
+#   rep_slack_cap     proposed method, rows capped at the round's median (fix for the scaling collapse)
+#
 # Part 1 (96 runs, about 12 h on one laptop):
 #   attacks none, scaling (s = -1), free_rider, on_off (s = -5) x 8 methods x 3 seeds
 # Part 2 (24 runs, about 3 h), run LAST so its setting can still change:
@@ -25,6 +29,7 @@
 #
 # Other settings:
 #   SEEDS="0 1 2"            which seeds to run
+#   ATTACKS="none scaling free_rider on_off"   which part-1 attacks to run
 #   LABEL_FLIP=all_attacks   source class for the label flip (e.g. Backdoor); LABEL_FLIP=skip leaves part 2 out
 #   CONFIG / ROUNDS / EXTRA_SETS  for quick test grids, e.g.
 #   CONFIG=configs/edgeiiot_smoke.yaml ROUNDS=3 SEEDS="0" EXTRA_SETS="--set ..." bash scripts/run_week3.sh
@@ -33,6 +38,7 @@ set -euo pipefail
 CONFIG=${CONFIG:-configs/edgeiiot_baseline.yaml}
 ROUNDS=${ROUNDS:-100}
 SEEDS=${SEEDS:-"0 1 2"}
+ATTACKS=${ATTACKS:-"none scaling free_rider on_off"}
 METHODS=${METHODS:-"random random_krum random_trimmed slack reputation rep_slack rep_slack_fedavg random_repweight"}
 LABEL_FLIP=${LABEL_FLIP:-all_attacks}
 EXTRA_SETS=${EXTRA_SETS:-}
@@ -47,6 +53,8 @@ method_settings() {
     rep_slack)        echo "--set methods.selection=reputation_slack --set methods.scoring=reputation --set methods.aggregation=reputation" ;;
     rep_slack_fedavg) echo "--set methods.selection=reputation_slack --set methods.scoring=reputation --set methods.aggregation=fedavg" ;;
     random_repweight) echo "--set methods.selection=random --set methods.scoring=reputation --set methods.aggregation=reputation" ;;
+    slack_trimmed)    echo "--set methods.selection=slack --set methods.scoring=none --set methods.aggregation=trimmed_mean" ;;
+    rep_slack_cap)    echo "--set methods.selection=reputation_slack --set methods.scoring=reputation --set methods.aggregation=reputation --set methods.cap_rows_at_median=true" ;;
     *) echo "Unknown method: $1" >&2; exit 1 ;;
   esac
 }
@@ -84,7 +92,8 @@ run_part() {   # run_part <attacks...>
   done
 }
 
-run_part none scaling free_rider on_off
+# shellcheck disable=SC2086
+run_part $ATTACKS
 if [ "$LABEL_FLIP" != "skip" ]; then
   run_part label_flip
 fi
