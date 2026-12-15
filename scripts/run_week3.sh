@@ -30,6 +30,7 @@
 # Other settings:
 #   SEEDS="0 1 2"            which seeds to run
 #   ATTACKS="none scaling free_rider on_off"   which part-1 attacks to run
+#   RUN_PREFIX=week3         first part of every run name (e.g. ledger -> results/ledger_rep_slack_none_...)
 #   LABEL_FLIP=all_attacks   source class for the label flip (e.g. Backdoor); LABEL_FLIP=skip leaves part 2 out
 #   CONFIG / ROUNDS / EXTRA_SETS  for quick test grids, e.g.
 #   CONFIG=configs/edgeiiot_smoke.yaml ROUNDS=3 SEEDS="0" EXTRA_SETS="--set ..." bash scripts/run_week3.sh
@@ -39,6 +40,7 @@ CONFIG=${CONFIG:-configs/edgeiiot_baseline.yaml}
 ROUNDS=${ROUNDS:-100}
 SEEDS=${SEEDS:-"0 1 2"}
 ATTACKS=${ATTACKS:-"none scaling free_rider on_off"}
+RUN_PREFIX=${RUN_PREFIX:-week3}
 METHODS=${METHODS:-"random random_krum random_trimmed slack reputation rep_slack rep_slack_fedavg random_repweight"}
 LABEL_FLIP=${LABEL_FLIP:-all_attacks}
 EXTRA_SETS=${EXTRA_SETS:-}
@@ -86,7 +88,7 @@ run_part() {   # run_part <attacks...>
     for attack in "$@"; do
       for method in $METHODS; do
         # shellcheck disable=SC2046
-        run_one "week3_${method}_${attack}" "$seed" $(method_settings "$method") $(attack_settings "$attack")
+        run_one "${RUN_PREFIX}_${method}_${attack}" "$seed" $(method_settings "$method") $(attack_settings "$attack")
       done
     done
   done
