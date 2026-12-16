@@ -30,7 +30,7 @@ import json
 import os
 import time
 
-GENESIS_HASH = "0" * 64     # the "previous hash" of the very first block
+GENESIS_HASH = "0" * 64
 
 
 def hash_text(text):
