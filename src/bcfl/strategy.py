@@ -14,6 +14,9 @@ When the workload model is on (config "workload: enabled: true"), each round als
 - tells the selector every node's slack (spare CPU time after training),
 - simulates every node's real-time jobs (workload.py) and counts deadline misses,
 - drops updates that did not finish within the round window.
+
+When the ledger is on (config "ledger: enabled: true"), each round also adds one
+block with every node's reputation to a hash chain (ledger.py).
 """
 
 import time
@@ -32,6 +35,7 @@ from flwr.serverapp.strategy import FedAvg
 
 from bcfl.aggregation import NodeUpdate, get_aggregator
 from bcfl.attacks import get_attack_settings
+from bcfl.ledger import LedgerWriter
 from bcfl.model import build_model
 from bcfl.scoring import get_reputation_settings, get_scorer
 from bcfl.selection import get_selector
@@ -82,6 +86,13 @@ class RepLoadStrategy(FedAvg):
             num_weights = sum(p.numel() for p in build_model(config).parameters())
             self.workload = FogWorkload(config, num_weights)
         self.attack = get_attack_settings(config)
+
+        # Simulated ledger (final week): a hash chain of the reputations. Off by default.
+        self.ledger = None
+        if config.get("ledger", {}).get("enabled", False):
+            if not self.uses_reputation:
+                raise ValueError("The ledger records reputations: it needs methods.scoring: reputation")
+            self.ledger = LedgerWriter(recorder.output_dir)
 
         # Filled in by discover_nodes() before the first round.
         self.partition_of = {}       # Flower node id -> partition id
@@ -184,11 +195,25 @@ class RepLoadStrategy(FedAvg):
             new_weights, influence = None, {}     # nothing arrived in time: keep the old model
 
         self.recorder.record_training(server_round, updates, influence)
+        if self.ledger is not None:
+            self.add_ledger_block(server_round, scores, new_weights)
         average_train_loss = sum(u.train_loss for u in updates) / len(updates)
 
         if new_weights is None:
             return None, MetricRecord({"train-loss": average_train_loss})
         return ArrayRecord(torch_state_dict=new_weights), MetricRecord({"train-loss": average_train_loss})
+
+    def add_ledger_block(self, server_round, scores, new_weights):
+        """Write this round's reputation of EVERY fog node to the hash chain."""
+        initial = self.scoring_state["settings"]["initial"]
+        reputations = {}
+        for node_id, partition_id in self.partition_of.items():
+            # A node that has never trained still has the starting reputation.
+            reputations[partition_id] = scores.get(node_id, initial)
+        reputations = dict(sorted(reputations.items()))     # partition 0, 1, 2, ... 19
+        # The model this round ends with: the new one, or the old one if nothing arrived.
+        weights = new_weights if new_weights is not None else self.scoring_state["global_weights"]
+        self.ledger.append(server_round, reputations, weights)
 
     def simulate_workload(self, server_round, updates):
         """Run the real-time workload of every node for this round and record it.

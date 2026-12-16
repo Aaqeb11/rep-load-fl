@@ -71,3 +71,7 @@ simulation:
   cpus_per_node: 1
 
 seed: 0
+
+ledger:
+  enabled: false     # true: add a hash-chain block with every node's reputation each round
+                     # (ledger.py); needs methods.scoring: reputation

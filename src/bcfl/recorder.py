@@ -57,6 +57,7 @@ WORKLOAD_COLUMNS = [
 class RoundRecorder:
     def __init__(self, output_dir):
         os.makedirs(output_dir, exist_ok=True)
+        self.output_dir = output_dir     # other writers (the ledger) put their files here too
 
         self.csv_path = os.path.join(output_dir, "rounds.csv")
         with open(self.csv_path, "w", newline="") as f:
