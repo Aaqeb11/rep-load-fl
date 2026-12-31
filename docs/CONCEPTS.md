@@ -736,6 +736,9 @@ what it sends instead:
 - **When:** after training.
 - **Measured by:** the macro-F1 / accuracy drop compared with the same
   aggregator's no-attack run.
+- **Watch out:** with s = −1 the attacker only flips the direction, but its
+  updates can still grow very large over the rounds. See
+  [Findings, part 1](FINDINGS.md#1-why-the-model-collapsed-under-the-scaling-attack).
 
 ### Free-riding
 
@@ -941,7 +944,8 @@ can measure:
     data) → **about 0.5, neutral**; the opposite way (a reversed update) → **0**.
 - **Effort:** how big is the change compared with the typical change? A
   free-rider changes nothing, so its effort is 0. Anything at least 25% of the
-  typical size counts as full effort.
+  typical size counts as full effort. There is no upper limit yet (see
+  [Known limits](#known-limits)).
 
 ```
 round score = alignment × min(1, effort / 0.25)
@@ -988,6 +992,10 @@ damage in Week 1).
 - **A node with very unusual data can disguise a reversed update:** if its
   honest update already pointed against the majority, the reversed one points
   roughly *with* it. Seen once in testing; the next round caught it.
+- **An update that is far too big is not punished:** the effort part only checks
+  for updates that are too small. This is why the model collapsed in seed 1
+  under the scaling attack. The trace and the planned fix are in
+  [Findings, part 1](FINDINGS.md#1-why-the-model-collapsed-under-the-scaling-attack).
 
 ### Reputation-weighted aggregation
 
@@ -1182,8 +1190,11 @@ auditable aggregation.
 
 ## 16. Reproducibility
 
-Every experiment can be repeated exactly from its YAML config plus any
-`--set` overrides.
+Every experiment can be repeated from its YAML config plus any `--set`
+overrides. Since PR #16 (1 January 2027), running the same settings twice on the
+same machine gives the same nodes and the same results. Runs made before that
+used the same data split and the same attackers, but not the same picks. See
+[Findings, part 2](FINDINGS.md#2-why-the-same-seed-gave-different-runs).
 
 ### Seeds
 
@@ -1195,7 +1206,8 @@ the same "random" numbers every time.
 | What | How it uses the seed |
 |---|---|
 | Dirichlet data split | `seed` |
-| Random node selection | `seed` |
+| Random node selection | `seed`, picking from the nodes sorted by partition number |
+| Shuffling of a node's rows before training | `seed × 1,000,000 + round × 1,000 + partition number` |
 | Model initialisation | `torch.manual_seed(seed)` |
 | Which nodes are malicious | `seed + 1000` (its own random sequence) |
 | Free-rider noise | `seed + round` |
