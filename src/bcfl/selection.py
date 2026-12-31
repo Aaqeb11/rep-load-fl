@@ -19,7 +19,7 @@ To add a new selector, write a function with this shape and add it to SELECTORS.
 
 def random_selection(node_ids, num_to_pick, rng, context):
     """Pick nodes at random, ignoring trust and load. This is the Step 1 baseline."""
-    node_ids = sorted(node_ids)
+
     # Pick positions, not ids: Flower's node ids are huge numbers that numpy
     # would round off if we passed them in directly.
     positions = rng.choice(len(node_ids), size=num_to_pick, replace=False)
@@ -36,7 +36,7 @@ def slack_selection(node_ids, num_to_pick, rng, context):
     Ignores trust: this is the "load only" baseline (like ELSA-FL).
     """
     slack = context["slack"]
-    fits = sorted(node for node in node_ids if slack[node] >= 0)
+    fits = [node for node in node_ids if slack[node] >= 0]
     if len(fits) >= num_to_pick:
         positions = rng.choice(len(fits), size=num_to_pick, replace=False)
         return [fits[position] for position in positions]
@@ -49,7 +49,6 @@ def slack_selection(node_ids, num_to_pick, rng, context):
 def pick_by_reputation(candidates, num_to_pick, rng, reputation):
     """Pick num_to_pick of the candidates at random, more trusted nodes more likely
     (chance proportional to reputation). Returns them in the order picked."""
-    candidates = sorted(candidates)
     weights = [max(reputation[node], 1e-6) for node in candidates]
     total = sum(weights)
     chances = [w / total for w in weights]
