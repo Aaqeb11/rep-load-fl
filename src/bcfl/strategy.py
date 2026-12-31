@@ -183,8 +183,9 @@ class RepLoadStrategy(FedAvg):
         if self.workload is not None:
             on_time_updates = self.simulate_workload(server_round, updates)
 
-        scores = self.score(updates, self.scoring_state)
+        scores= self.score(updates, self.scoring_state)
         round_scores = self.scoring_state.get("last_round_scores", {})
+        details = self.scoring_state.get("last_round_details", {})
         if self.uses_reputation:
             for update in updates:
                 update.round_score = round_scores.get(update.node_id)
@@ -194,7 +195,7 @@ class RepLoadStrategy(FedAvg):
         else:
             new_weights, influence = None, {}     # nothing arrived in time: keep the old model
 
-        self.recorder.record_training(server_round, updates, influence)
+        self.recorder.record_training(server_round, updates, influence, details)
         if self.ledger is not None:
             self.add_ledger_block(server_round, scores, new_weights)
         average_train_loss = sum(u.train_loss for u in updates) / len(updates)

@@ -93,7 +93,7 @@ def round_scores(updates, global_weights, min_effort):
         effort = float(size / typical_size) if typical_size > 0 else 0.0
         score = alignment * min(1.0, effort / min_effort)
         scores[update.node_id] = score
-        details[update.node_id] = {"direction": direction, "alignment": alignment, "effort": effort}
+        details[update.node_id] = {"direction": direction, "typical_direction": typical_direction, "alignment": alignment, "effort": effort}
     return scores, details
 
 

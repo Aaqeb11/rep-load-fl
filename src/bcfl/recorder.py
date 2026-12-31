@@ -46,7 +46,8 @@ ROUND_COLUMNS = [
 ]
 NODE_COLUMNS = [
     "round", "partition_id", "num_examples", "train_loss", "train_seconds", "train_cpu_seconds",
-    "is_malicious", "attacking", "influence", "on_time", "slack_s", "round_score", "reputation",
+    "is_malicious", "attacking", "influence", "on_time", "slack_s", "round_score", "reputation", "direction",
+    "typical_direction", "effort",
 ]
 WORKLOAD_COLUMNS = [
     "round", "partition_id", "selected", "busy", "load", "mips", "slack_s", "training_s",
@@ -82,16 +83,18 @@ class RoundRecorder:
     def start_round(self):
         self.round_started_at = time.time()
 
-    def record_training(self, server_round, updates, influence=None):
+    def record_training(self, server_round, updates, influence=None, score_details=None):
         """Called once per round with the NodeUpdate of every node that trained.
 
         influence: {node_id: share of the new model} from the aggregator.
         """
         influence = influence or {}
+        score_details = score_details or {}
         # One row per node goes straight into node_rounds.csv.
         with open(self.node_csv_path, "a", newline="") as f:
             writer = csv.writer(f)
             for update in sorted(updates, key=lambda u: u.partition_id):
+                node_details = score_details.get(update.node_id, {})
                 writer.writerow([
                     server_round,
                     update.partition_id,
@@ -106,6 +109,9 @@ class RoundRecorder:
                     "" if update.slack is None else round(update.slack, 2),
                     "" if update.round_score is None else round(update.round_score, 4),
                     "" if update.reputation is None else round(update.reputation, 4),
+                    node_details.get("direction", ""),
+                    node_details.get("typical_direction", ""),
+                    node_details.get("effort", ""),
                 ])
 
         # The round summary is kept until the test result arrives.
