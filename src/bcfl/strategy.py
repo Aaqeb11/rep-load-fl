@@ -127,8 +127,6 @@ class RepLoadStrategy(FedAvg):
             time.sleep(0.5)
         node_ids = list(grid.get_node_ids())
 
-        # if self.workload is not None and not self.partition_of:
-        #     self.discover_nodes(grid, node_ids)
         if not self.partition_of:
             self.discover_nodes(grid, node_ids)
         # Flower's ids are random in every run. Partition numbers never change.
