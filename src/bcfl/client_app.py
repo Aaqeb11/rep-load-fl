@@ -68,6 +68,8 @@ def build_client_app(config):
                 source_number=source_number,
                 target_number=class_names.index(attack["target_class"]),
             )
+        # Same seed, round and node -> same order of rows.
+        torch.manual_seed(config["seed"] * 1_000_000 + server_round * 1_000 + partition_id)
 
         # 2. Train (timed). Step 3 needs this to know how much CPU time training
         #    takes away from the node's real-time tasks.

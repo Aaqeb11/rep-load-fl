@@ -127,8 +127,12 @@ class RepLoadStrategy(FedAvg):
             time.sleep(0.5)
         node_ids = list(grid.get_node_ids())
 
-        if self.workload is not None and not self.partition_of:
+        # if self.workload is not None and not self.partition_of:
+        #     self.discover_nodes(grid, node_ids)
+        if not self.partition_of:
             self.discover_nodes(grid, node_ids)
+        # Flower's ids are random in every run. Partition numbers never change.
+        node_ids = sorted(node_ids, key=lambda node_id: self.partition_of[node_id])
 
         # Information the selector may use: reputation state, and (with the
         # workload on) each node's slack = expected idle CPU seconds this round
@@ -176,6 +180,8 @@ class RepLoadStrategy(FedAvg):
                 is_malicious=bool(metrics["is-malicious"]),
                 attacking=bool(metrics["attacking"]),
             ))
+        # Replies arrive in any order. A fixed order keeps the sums the same.
+        updates.sort(key=lambda update: update.partition_id)
 
         # Real-time workload: simulate this round on every node, then keep only
         # the updates that finished within the round window.
