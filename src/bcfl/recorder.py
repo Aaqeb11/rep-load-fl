@@ -83,7 +83,7 @@ class RoundRecorder:
     def start_round(self):
         self.round_started_at = time.time()
 
-    def record_training(self, server_round, updates, influence=None, score_details):
+    def record_training(self, server_round, updates, influence=None, score_details=None):
         """Called once per round with the NodeUpdate of every node that trained.
 
         influence: {node_id: share of the new model} from the aggregator.
