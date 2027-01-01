@@ -284,7 +284,7 @@ python scripts/plot.py results/edgeiiot_baseline_alpha0.5_seed* --metric test_ma
 | `attack.source_class` | `Backdoor`, `all_attacks` | label flip: which class is relabelled as `attack.target_class` (Normal); `all_attacks` = every attack class |
 | `attack.scale` | −1.0 | scaling / on-off: sent = global + s × (local − global) |
 | `attack.honest_rounds` / `attack_rounds` | 10 / 5 | the on-off cycle |
-| `seed` | 0, 1, 2 | controls the split, selection, model start and attacker choice |
+| `seed` | 0, 1, 2 | controls the split, selection, row shuffling, model start and attacker choice |
 
 ### What each run saves
 
@@ -295,7 +295,7 @@ Each run writes to `results/<run_name>_alpha<α>_seed<s>/` (git-ignored):
 | `config.yaml` | The exact settings used |
 | `split.json` | How many rows of each class every node holds |
 | `rounds.csv` | Per round: test accuracy, loss and macro-F1, average training loss, selected nodes, slowest node's training time, round time |
-| `node_rounds.csv` | Per node per round: rows used, training loss, wall-clock and CPU training time, `is_malicious`, `attacking`, `influence`, `on_time`, `slack_s` |
+| `node_rounds.csv` | Per node per round: rows used, training loss, wall-clock and CPU training time, `is_malicious`, `attacking`, `influence`, `on_time`, `slack_s`. With reputation on, also `round_score`, `reputation`, `direction`, `typical_direction` and `effort` |
 | `workload.csv` | With the workload on: per node (selected or not) per round: busy or normal, load, speed, slack, simulated training time, real-time jobs and misses with and without training. `rounds.csv` then also has `deadline_miss_rate`, `deadline_miss_rate_without_fl` and `late_updates` |
 | `confusion.jsonl` | The test confusion table per round, used for attack success rates (e.g. Backdoor rows predicted as Normal) |
 
@@ -323,7 +323,7 @@ src/bcfl/
 configs/           experiment configs (YAML)
 scripts/           run.py, prepare_edgeiiot.py, plot.py, experiment shell scripts
 tests/             unit tests (pytest)
-docs/              concepts, research context, attack spec
+docs/              concepts, findings, research context, attack spec
 results/           run outputs (git-ignored)
 data/              datasets (git-ignored)
 ```
@@ -333,6 +333,7 @@ data/              datasets (git-ignored)
 | Document | What's in it |
 |---|---|
 | [`docs/CONCEPTS.md`](docs/CONCEPTS.md) | Every concept used in the project, explained with worked examples, plus a glossary |
+| [`docs/FINDINGS.md`](docs/FINDINGS.md) | What we have learned from the experiments so far: the scaling collapse and the seed problem |
 | [`docs/PROJECT_CONTEXT.md`](docs/PROJECT_CONTEXT.md) | The mentor's direction, research questions, novelty analysis and related papers |
 | [`docs/step2_attack_spec.md`](docs/step2_attack_spec.md) | How each attack and defence is defined and measured (draft written for CIFAR-10; see the final Week 1 settings above) |
 | [`CLAUDE.md`](CLAUDE.md) | Working rules for the repo (branches and PRs, code style, tests before PRs) |
